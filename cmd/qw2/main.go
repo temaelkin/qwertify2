@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/temaelkin/qwertify2/internal/kdf"
+	"github.com/temaelkin/qwertify2/internal/seal"
 )
 
 func main() {
@@ -26,10 +27,24 @@ func run(args []string) error {
 		Threads:    4,
 	}
 
-	_, _, err := kdf.GenerateFromPassword(args[0], p)
+	key, _, err := kdf.GenerateFromPassword(args[0], p)
 	if err != nil {
 		return fmt.Errorf("generate key: %w", err)
 	}
+
+	msg := "Again and again."
+
+	ciphertext, err := seal.Encrypt(key, []byte(msg))
+	if err != nil {
+		return fmt.Errorf("encrypt message: %w", err)
+	}
+
+	plaintext, err := seal.Decrypt(key, ciphertext)
+	if err != nil {
+		return fmt.Errorf("decrypt message: %w", err)
+	}
+
+	fmt.Println(string(plaintext))
 
 	return nil
 }
