@@ -24,11 +24,12 @@ func run(args []string) error {
 		Memory:     512 * 1024,
 		Iterations: 4,
 		Threads:    4,
-		SaltLength: 16,
-		KeyLength:  32,
 	}
 
-	_, _, _ = kdf.GenFromPassword(args[0], p)
+	_, _, err := kdf.GenerateFromPassword(args[0], p)
+	if err != nil {
+		return fmt.Errorf("generate key: %w", err)
+	}
 
 	return nil
 }

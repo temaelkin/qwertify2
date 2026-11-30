@@ -7,54 +7,88 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-func TestGenFromPasswordHashMatching(t *testing.T) {
+func TestGenerateFromPasswordKeyMatching(t *testing.T) {
 	p := &Params{
 		Memory:     1024,
 		Iterations: 1,
 		Threads:    1,
-		SaltLength: 16,
-		KeyLength:  32,
 	}
 
 	pwd := "qwerty"
 
-	hash, salt, err := GenFromPassword(pwd, p)
+	key, salt, err := GenerateFromPassword(pwd, p)
 	if err != nil {
-		t.Fatalf("GenFromPassword() returned an unexpected error: %v", err)
+		t.Fatalf("GenerateFromPassword() returned an unexpected error: %v", err)
 	}
 
-	hashRaw := argon2.IDKey(
+	keyRaw := argon2.IDKey(
 		[]byte(pwd),
 		salt,
 		p.Iterations,
 		p.Memory,
 		p.Threads,
-		p.KeyLength,
+		KeyLength,
 	)
 
-	if !bytes.Equal(hash, hashRaw) {
-		t.Error("hashes from raw Argon and GenFromPassword do not match")
+	if !bytes.Equal(key, keyRaw) {
+		t.Error("keys from raw Argon and GenerateFromPassword do not match")
+	}
+
+	derived, err := Derive(pwd, salt, p)
+	if err != nil {
+		t.Fatalf("Derive() returned an unexpected error: %v", err)
+	}
+	if !bytes.Equal(key, derived) {
+		t.Error("Derive() did not reproduce the generated key")
 	}
 }
 
-func TestGenFromPasswordUniqueSalt(t *testing.T) {
+func TestDeriveKeyFromDifferentPassword(t *testing.T) {
 	p := &Params{
 		Memory:     1024,
 		Iterations: 1,
 		Threads:    1,
-		SaltLength: 16,
-		KeyLength:  32,
+	}
+
+	salt, err := generateSalt(SaltLength)
+	if err != nil {
+		t.Fatalf("generateSalt() returned and unexpected error: %v", err)
+	}
+
+	pwd1 := "qwerty"
+	pwd2 := "ytrewq"
+
+	key1, err := Derive(pwd1, salt, p)
+	if err != nil {
+		t.Fatalf("Derive() returned an unexpected error: %v", err)
+	}
+
+	key2, err := Derive(pwd2, salt, p)
+	if err != nil {
+		t.Fatalf("Derive() returned an unexpected error: %v", err)
+	}
+
+	if bytes.Equal(key1, key2) {
+		t.Error("Derive() must produce two different keys")
+	}
+}
+
+func TestGenerateFromPasswordUniqueSalt(t *testing.T) {
+	p := &Params{
+		Memory:     1024,
+		Iterations: 1,
+		Threads:    1,
 	}
 
 	pwd := "qwerty"
 
-	_, salt1, err := GenFromPassword(pwd, p)
+	_, salt1, err := GenerateFromPassword(pwd, p)
 	if err != nil {
-		t.Fatalf("GenFromPassword() returned an unexpected error: %v", err)
+		t.Fatalf("GenerateFromPassword() returned an unexpected error: %v", err)
 	}
-	_, salt2, err := GenFromPassword(pwd, p)
+	_, salt2, err := GenerateFromPassword(pwd, p)
 	if err != nil {
-		t.Fatalf("GenFromPassword() returned an unexpected error: %v", err)
+		t.Fatalf("GenerateFromPassword() returned an unexpected error: %v", err)
 	}
 
 	if bytes.Equal(salt1, salt2) {
@@ -62,59 +96,105 @@ func TestGenFromPasswordUniqueSalt(t *testing.T) {
 	}
 }
 
-func TestGenFromPasswordEmptyPassword(t *testing.T) {
+func TestGenerateFromPasswordEmptyPassword(t *testing.T) {
 	p := &Params{
 		Memory:     1024,
 		Iterations: 1,
 		Threads:    1,
-		SaltLength: 16,
-		KeyLength:  32,
 	}
 
-	hash, salt, err := GenFromPassword("", p)
+	key, salt, err := GenerateFromPassword("", p)
 
 	if err == nil {
 		t.Fatal("expected an error for an empty password")
 	}
-	if hash != nil {
-		t.Error("expected nil hash for an empty password")
+	if key != nil {
+		t.Error("expected nil key for an empty password")
 	}
 	if salt != nil {
 		t.Error("expected nil salt for an empty password")
 	}
 }
 
-func TestGenFromPasswordLengths(t *testing.T) {
-	tests := []struct {
-		name       string
-		saltLength uint32
-		keyLength  uint32
-	}{
-		{name: "16-byte salt, 32-byte key", saltLength: 16, keyLength: 32},
-		{name: "32-byte salt, 64-byte key", saltLength: 32, keyLength: 64},
-		{name: "24-byte salt, 16-byte key", saltLength: 24, keyLength: 16},
+func TestGenerateFromPasswordLengths(t *testing.T) {
+	p := &Params{Memory: 1024, Iterations: 1, Threads: 1}
+	key, salt, err := GenerateFromPassword("qwerty", p)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword() returned an unexpected error: %v", err)
 	}
+	if len(key) != KeyLength {
+		t.Errorf("key length = %d, want %d", len(key), KeyLength)
+	}
+	if len(salt) != SaltLength {
+		t.Errorf("salt length = %d, want %d", len(salt), SaltLength)
+	}
+}
 
+func TestValidateParamsBoundaries(t *testing.T) {
+	tests := []struct {
+		name   string
+		params Params
+	}{
+		{"minimums", Params{Memory: minMemory, Iterations: 1, Threads: 1}},
+		{"maximum memory", Params{Memory: maxMemory, Iterations: 1, Threads: 1}},
+		{"maximum iterations", Params{Memory: minMemory, Iterations: maxIterations, Threads: 1}},
+		{"maximum threads", Params{Memory: minMemory, Iterations: 1, Threads: maxThreads}},
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := &Params{
-				Memory:     1024,
-				Iterations: 1,
-				Threads:    1,
-				SaltLength: tt.saltLength,
-				KeyLength:  tt.keyLength,
+			if err := validateParams(&tt.params); err != nil {
+				t.Fatalf("validateParams() rejected valid boundary: %v", err)
 			}
+		})
+	}
+}
 
-			hash, salt, err := GenFromPassword("qwerty", p)
-			if err != nil {
-				t.Fatalf("GenFromPassword() returned an unexpected error: %v", err)
+func TestInvalidParams(t *testing.T) {
+	tests := []struct {
+		name   string
+		params *Params
+	}{
+		{"nil", nil},
+		{"zero memory", &Params{Memory: 0, Iterations: 1, Threads: 1}},
+		{"below minimum memory", &Params{Memory: minMemory - 1, Iterations: 1, Threads: 1}},
+		{"above maximum memory", &Params{Memory: maxMemory + 1, Iterations: 1, Threads: 1}},
+		{"zero iterations", &Params{Memory: minMemory, Iterations: 0, Threads: 1}},
+		{"above maximum iterations", &Params{Memory: minMemory, Iterations: maxIterations + 1, Threads: 1}},
+		{"zero threads", &Params{Memory: minMemory, Iterations: 1, Threads: 0}},
+		{"above maximum threads", &Params{Memory: minMemory, Iterations: 1, Threads: maxThreads + 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key, err := Derive("qwerty", make([]byte, SaltLength), tt.params)
+			if err == nil || key != nil {
+				t.Fatalf("Derive() must return nil key and an error, got key length %d, err %v", len(key), err)
 			}
+			key, salt, err := GenerateFromPassword("qwerty", tt.params)
+			if err == nil || key != nil || salt != nil {
+				t.Fatalf("GenerateFromPassword() must return nil key, nil salt and an error, got lengths %d/%d, err %v", len(key), len(salt), err)
+			}
+		})
+	}
+}
 
-			if len(hash) != int(tt.keyLength) {
-				t.Errorf("key length = %d, want %d", len(hash), tt.keyLength)
-			}
-			if len(salt) != int(tt.saltLength) {
-				t.Errorf("salt length = %d, want %d", len(salt), tt.saltLength)
+func TestDeriveInvalidInput(t *testing.T) {
+	p := &Params{Memory: minMemory, Iterations: 1, Threads: 1}
+	tests := []struct {
+		name     string
+		password string
+		salt     []byte
+	}{
+		{"empty password", "", make([]byte, SaltLength)},
+		{"nil salt", "qwerty", nil},
+		{"empty salt", "qwerty", []byte{}},
+		{"short salt", "qwerty", make([]byte, SaltLength-1)},
+		{"long salt", "qwerty", make([]byte, SaltLength+1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key, err := Derive(tt.password, tt.salt, p)
+			if err == nil || key != nil {
+				t.Fatalf("Derive() must return nil key and an error, got key length %d, err %v", len(key), err)
 			}
 		})
 	}
