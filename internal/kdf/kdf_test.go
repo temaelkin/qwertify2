@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/temaelkin/qwertify2/internal/randbytes"
 )
 
 func TestGenerateFromPasswordKeyMatching(t *testing.T) {
@@ -50,9 +52,9 @@ func TestDeriveKeyFromDifferentPassword(t *testing.T) {
 		Threads:    1,
 	}
 
-	salt, err := generateSalt(SaltLength)
+	salt, err := randbytes.Generate(SaltLength)
 	if err != nil {
-		t.Fatalf("generateSalt() returned and unexpected error: %v", err)
+		t.Fatalf("randbytes.Generate() returned and unexpected error: %v", err)
 	}
 
 	pwd1 := "qwerty"

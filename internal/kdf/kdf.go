@@ -2,10 +2,11 @@
 package kdf
 
 import (
-	"crypto/rand"
 	"fmt"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/temaelkin/qwertify2/internal/randbytes"
 )
 
 const (
@@ -26,15 +27,6 @@ type Params struct {
 	Memory     uint32
 	Iterations uint32
 	Threads    uint8
-}
-
-func generateSalt(l uint32) ([]byte, error) {
-	salt := make([]byte, l)
-
-	if _, err := rand.Read(salt); err != nil {
-		return nil, fmt.Errorf("failed to generate salt: %w", err)
-	}
-	return salt, nil
 }
 
 func validateParams(p *Params) error {
@@ -66,9 +58,9 @@ func validateParams(p *Params) error {
 // It returns the derived key and the salt.
 // The salt and parameters must be retained to derive the same key again.
 func GenerateFromPassword(password string, p *Params) (key []byte, salt []byte, err error) {
-	salt, err = generateSalt(SaltLength)
+	salt, err = randbytes.Generate(SaltLength)
 	if err != nil {
-		return nil, nil, fmt.Errorf("generateSalt: %w", err)
+		return nil, nil, fmt.Errorf("generate salt: %w", err)
 	}
 
 	key, err = Derive(password, salt, p)

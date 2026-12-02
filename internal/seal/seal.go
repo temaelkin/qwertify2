@@ -2,20 +2,12 @@
 package seal
 
 import (
-	"crypto/rand"
 	"fmt"
 
 	cha "golang.org/x/crypto/chacha20poly1305"
+
+	"github.com/temaelkin/qwertify2/internal/randbytes"
 )
-
-func generateNonce(l int) ([]byte, error) {
-	nonce := make([]byte, l)
-
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("failed to generate nonce: %w", err)
-	}
-	return nonce, nil
-}
 
 // Encrypt encrypts plaintext using a 32-byte key and a fresh random nonce.
 // The returned data contains a 24-byte nonce followed by the ciphertext
@@ -26,9 +18,9 @@ func Encrypt(key, plaintext []byte) (ciphertext []byte, err error) {
 		return nil, fmt.Errorf("create AEAD: %w", err)
 	}
 
-	nonce, err := generateNonce(aead.NonceSize())
+	nonce, err := randbytes.Generate(aead.NonceSize())
 	if err != nil {
-		return nil, fmt.Errorf("generateNonce: %w", err)
+		return nil, fmt.Errorf("generate nonce: %w", err)
 	}
 
 	return aead.Seal(nonce, nonce, plaintext, nil), nil
